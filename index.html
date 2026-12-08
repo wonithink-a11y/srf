@@ -8490,8 +8490,8 @@ function _stockBaselineEndDate() {
 // 순천 ST(S3) 기준분 128.4t는 2026-04-30 전남→순천 임시보관분이므로 전남(S2)으로 본다.
 const BASELINE_ORIGIN = { S1:'S1', S2:'S2', S3:'S2', S4:'S4' };
 
-// ── 임시보관(타지자체) 연료 우선소비 반영한 '잔여 임시보관량' 집계 (시간순 LIFO) ──
-// 저장조는 위에서 크레인으로 퍼내므로, 각 시점에 '위에 쌓인'(가장 최근 입고) 연료부터 소비한다.
+// ── 임시보관(타지자체) 연료 우선소비 반영한 '잔여 임시보관량' 집계 (시간순) ──
+// 운영 기준(2026-12-08): 사용량은 임시보관(타지자체)분부터 오래된 순으로 차감, 없으면 최근 입고분부터.
 // 입고·사용을 날짜순으로 처리하는 스택 시뮬레이션 → 입고보다 앞선 사용이 그 입고분을 소진하는 오류 방지.
 // (예: 5월초 전남 사용이 5월말 들어온 나주 임시보관을 소진하지 않음)
 function calcTempRemainBySilo() {
@@ -8526,13 +8526,14 @@ function calcTempRemainBySilo() {
     if (baseAmt > 0) stack.push({ origin: BASELINE_ORIGIN[s.id] || s.id, amt: baseAmt });
     events.forEach(ev => {
       if (ev.type === 'in') { if (ev.amt > 0) stack.push({ origin: ev.origin, amt: ev.amt }); }
-      else { // 사용: 스택 위(최근 입고)부터 LIFO 소진
+      else { // 사용: 임시보관분 먼저(오래된 것부터), 없으면 맨 위
         let need = ev.amt;
         while (need > 1e-9 && stack.length) {
-          const top = stack[stack.length-1];
-          const take = Math.min(top.amt, need);
-          top.amt -= take; need -= take;
-          if (top.amt <= 1e-9) stack.pop();
+          let i = stack.findIndex(l => l.origin !== s.id);
+          if (i < 0) i = stack.length - 1;
+          const take = Math.min(stack[i].amt, need);
+          stack[i].amt -= take; need -= take;
+          if (stack[i].amt <= 1e-9) stack.splice(i, 1);
         }
       }
     });
