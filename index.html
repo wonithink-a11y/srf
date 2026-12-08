@@ -22406,7 +22406,7 @@ function autoLoadInbound() {
       if (v.bySilo) {
         const siloDetail = Object.entries(v.bySilo)
           .filter(([,t]) => t>0)
-          .map(([k,t]) => `${(SILO_INFO[k]?.name||k).replace(' ST','ST')}: ${Math.round(t)}톤`).join(', ');
+          .map(([k,t]) => `${(SILO_INFO[k]?.name||k).replace(' ST','')}: ${Math.round(t)}톤`).join(', ');
         return `${fmtDateKo(d)} ${Math.round(tot)}톤 (${siloDetail})`;
       }
       return `${fmtDateKo(d)} ${Math.round(tot)}톤`;
@@ -22608,7 +22608,7 @@ function generateReport() {
       if (v.bySilo) {
         const detail = Object.entries(v.bySilo)
           .filter(([,t]) => t > 0)
-          .map(([k,t]) => `${(SILO_INFO[k]?.name||k).replace(' ST','ST')}: ${Math.round(t)}톤`).join(', ');
+          .map(([k,t]) => `${(SILO_INFO[k]?.name||k).replace(' ST','')}: ${Math.round(t)}톤`).join(', ');
         return `- ${fmtDateKo(d)} ${Math.round(tot)}톤 (${detail})`;
       }
       return `- ${fmtDateKo(d)} ${Math.round(tot)}톤`;
@@ -22617,7 +22617,7 @@ function generateReport() {
   } else if (!useSilo && useTon === 0) {
     useStr = '- 설비 정지중';
   } else if (useTon > 0) {
-    const nm = useSilo === 'ALL' ? '' : useSilo ? ` (${SILO_INFO[useSilo]?.name||''})` : '';
+    const nm = useSilo === 'ALL' ? '' : useSilo ? ` (${(SILO_INFO[useSilo]?.name||'').replace(' ST','')})` : '';
     useStr = `- ${Math.round(useTon)}톤${nm}`;
   } else {
     useStr = '- 설비 정지중';
@@ -22630,13 +22630,13 @@ function generateReport() {
   // 저장조별 재고 — 광주ST 단독 표기, 전남ST는 전남/순천/나주 합산 + 괄호 세부내역
   const total = s1+s2+s4+s3;
   const siloLines = [];
-  if (s1!==0) siloLines.push(`  광주ST : ${String(Math.round(s1)).padStart(6)}톤`);
+  if (s1!==0) siloLines.push(`  광주 : ${String(Math.round(s1)).padStart(6)}톤`);
   const jnGroup = s2+s4+s3;
   if (jnGroup!==0) {
-    siloLines.push(`  전남ST : ${String(Math.round(jnGroup)).padStart(6)}톤`);
+    siloLines.push(`  전남 : ${String(Math.round(jnGroup)).padStart(6)}톤`);
     siloLines.push(` (전남 ${Math.round(s2)}/순천 ${Math.round(s3)}/나주 ${Math.round(s4)})`);
   }
-  siloLines.push(`  전체   : ${String(Math.round(total)).padStart(6)}톤`);
+  siloLines.push(`  전체 : ${String(Math.round(total)).padStart(6)}톤`);
 
   // 지자체별 재고 (임시보관 반영) — 대시보드와 동일 계산(calcOwnershipDetail) 우선 사용
   let gjStock = 0, njStock = 0, scStock = 0;
