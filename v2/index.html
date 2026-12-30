@@ -20035,9 +20035,21 @@ function clearCurrentMonthUsage() {
   toast('green', '초기화 완료', `당월(${mon}) 사용량 ${targets.length}건 삭제됨`);
 }
 
-function initFuelCalcTab() {
+// 작업일자 기본값 = 전날 (사용량은 다음 날 입력). 날짜가 바뀐 뒤 처음 열 때만 갱신하고, 같은 날 직접 고른 날짜는 유지
+function _fcSetDefaultDate() {
   const dateEl = document.getElementById('fcDate');
-  if (dateEl && !dateEl.value) dateEl.value = localDateStr(new Date());
+  if (!dateEl) return;
+  const now = new Date();
+  const todayStr = localDateStr(now);
+  if (dateEl.value && dateEl.dataset.defaultSetOn === todayStr) return;
+  dateEl.value = localDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  dateEl.dataset.defaultSetOn = todayStr;
+}
+// 탭을 켜 둔 채 다음 날 다시 볼 때도 전날로 갱신
+document.addEventListener('visibilitychange', function() { if (!document.hidden) _fcSetDefaultDate(); });
+
+function initFuelCalcTab() {
+  _fcSetDefaultDate();
   loadFuelCalcHistoryFromStorage();
   renderFuelCalcHistory();
 }
