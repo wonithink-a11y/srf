@@ -6588,7 +6588,7 @@ function _renderForMember(id){
   else if(id==='history'){ renderHistory(); if (typeof srfLivePull === 'function') srfLivePull(true); }
   else if(id==='manual-entry'){ if (typeof populateHmVehicleOptions === 'function') populateHmVehicleOptions(); }
   else if(id==='reconcile') initReconcileTab();
-  else if(id==='report'){ try{ if(typeof initRptForm==='function' && !window._rptInit){ window._rptInit=1; initRptForm(); } var rd=document.getElementById('rpt-date'); if(rd&&!rd.value) rd.value=localDateStr(new Date()); }catch(e){} }
+  else if(id==='report'){ try{ if(typeof initRptForm==='function' && !window._rptInit){ window._rptInit=1; initRptForm(); } else if(typeof rptAutoRefresh==='function') rptAutoRefresh(true); var rd=document.getElementById('rpt-date'); if(rd&&!rd.value) rd.value=localDateStr(new Date()); }catch(e){} }
   else if(id==='temp-storage') renderTempStorage();
   else if(id==='schedule'){ applyScheduleSettingsToDOM(); generateSchedule(); initSuspendForm(); initMaintForm(); initThrOverrideForm(); renderSuspTable(); renderThrOverrideTbody(); renderMaintTable(); renderDcOverrideTable(); updateTransitionConsumptionPreview(); setTimeout(function(){ if(Object.keys(_schedDayMap).length>0) renderScheduleCalendar(); },50); }
   else if(id==='forecast') renderForecast();
@@ -22315,7 +22315,30 @@ function fallbackCopy(text, btn) {
   }
   document.body.removeChild(ta);
 }
-function autoLoadInbound() {
+// 자동으로 채운 입고 행·사용량을 사용자가 고쳤는지 비교하기 위한 값
+let _rptAutoSig = null, _rptAutoUseTon = null, _rptDefaultDay = null;
+function _rptInputSig() {
+  const vals = [...document.querySelectorAll('#rpt-inbound-rows input, #rpt-inbound-rows select')].map(el => el.value);
+  vals.push(document.getElementById('rpt-use-ton').value);
+  return JSON.stringify(vals);
+}
+// 보고문 화면 진입·생성 시 입고/사용량/재고 자동 갱신. 직접 고친 값이 있으면 입고·사용량은 유지
+function rptAutoRefresh(entering) {
+  if (entering && _rptDefaultDay !== today()) { // 날짜가 바뀌었으면 기간을 새로 맞추고 다시 불러옴
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    applyRptPeriodDefaults(document.getElementById('rpt-type')?.value || 'daily');
+    document.getElementById('rpt-moist-rows').innerHTML = '';
+    addRptMoistRow(ymd(y), '');
+    autoLoadInbound(true);
+  } else if (_rptAutoSig === _rptInputSig()) {
+    const chk = document.getElementById('rpt-chk-totalin');
+    const keep = chk && chk.checked;
+    autoLoadInbound(true);
+    if (chk) chk.checked = keep; // 사용자가 정한 총입고 표시 여부 유지
+  }
+  loadCurrentStock();
+}
+function autoLoadInbound(silent) {
   const from = document.getElementById('rpt-from').value;
   const to   = document.getElementById('rpt-to').value;
   if (!from || !to) return;
@@ -22360,6 +22383,12 @@ function autoLoadInbound() {
   if (!recs.length) {
     prevEl.innerHTML = `<div style="background:rgba(248,81,73,0.1);border:1px solid rgba(248,81,73,0.3);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--red);">
       ⚠️ ${from} ~ ${to} 기간 입고 데이터 없음</div>`;
+    // 이전 기간의 입고 행이 남아 보고문에 섞이지 않도록 비움
+    document.getElementById('rpt-inbound-rows').innerHTML = '';
+    addRptInRow();
+    _rptLoadUsage(from, to);
+    updateTotalInDefault();
+    _rptAutoSig = _rptInputSig();
     return;
   }
 
@@ -22397,7 +22426,14 @@ function autoLoadInbound() {
     });
   });
 
-  // 사용량 기간 집계
+  _rptLoadUsage(from, to);
+
+  if (silent !== true) showToast(`✅ ${recs.length}건 집계 완료`);
+  updateTotalInDefault();
+  _rptAutoSig = _rptInputSig();
+}
+// 사용량 기간 집계
+function _rptLoadUsage(from, to) {
   const usage = getUsage();
   const useDailyEntries = Object.entries(usage).filter(([d]) => d >= from && d <= to);
   const useEl = document.getElementById('rpt-use-auto-preview');
@@ -22414,17 +22450,18 @@ function autoLoadInbound() {
       return `${fmtDateKo(d)} ${Math.round(tot)}톤`;
     });
     const useSum = useDailyEntries.reduce((s,[,v])=>s+(v.total||v||0),0);
-    document.getElementById('rpt-use-ton').value = Math.round(useSum);
+    document.getElementById('rpt-use-ton').value = _rptAutoUseTon = String(Math.round(useSum));
     useEl.innerHTML = `<div style="background:rgba(248,81,73,0.08);border:1px solid rgba(248,81,73,0.25);border-radius:8px;padding:7px 12px;font-size:12px;color:var(--red);">
       🔥 기간 사용량 합계 <b>${fmt(useSum)}</b>톤<br>
       <span style="color:var(--text2);font-size:11px;">${useLines.join('<br>')}</span>
     </div>`;
   } else {
     useEl.innerHTML = `<div style="font-size:11px;color:var(--text2);">기간 내 일별 사용량 데이터 없음 — 직접 입력하세요</div>`;
+    // 이전 기간에서 자동으로 채운 합계만 비움 (직접 입력한 값은 유지)
+    const tonEl = document.getElementById('rpt-use-ton');
+    if (_rptAutoUseTon !== null && tonEl.value === _rptAutoUseTon) tonEl.value = '';
+    _rptAutoUseTon = null;
   }
-
-  showToast(`✅ ${recs.length}건 집계 완료`);
-  updateTotalInDefault();
 }
 function initRptForm() {
   // 기준일/기간 기본값은 현재 선택된 구분(전일/주간)에 맞춰 applyRptPeriodDefaults()가 계산
@@ -22435,7 +22472,8 @@ function initRptForm() {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   addRptMoistRow(ymd(yesterday), ''); // 날짜 선택칸 기본값=전일
-  // 재고 자동 불러오기
+  // 입고·사용량·재고 자동 불러오기
+  autoLoadInbound(true);
   loadCurrentStock();
 }
 function renderRptInputs() {
@@ -22515,8 +22553,8 @@ function rptPeriodChanged(which) {
 }
 
 function generateReport() {
-  // 재고 자동 불러오기
-  loadCurrentStock();
+  // 입고·사용량·재고 최신값 자동 반영
+  rptAutoRefresh();
 
   const date    = document.getElementById('rpt-date').value;
   const type    = document.getElementById('rpt-type').value;
@@ -22743,6 +22781,7 @@ function applyRptPeriodDefaults(type) {
   const toEl   = document.getElementById('rpt-to');
   // 기준일(보고서 제목)은 보고서를 작성하는 날짜 = 항상 오늘
   if (dateEl) dateEl.value = today();
+  _rptDefaultDay = today();
   if (type === 'daily') {
     // 전일: 집계 기간은 어제 하루만
     const y = new Date(now);
@@ -22776,6 +22815,7 @@ function updateTotalInDefault() {
   chk.checked = (type === 'weekly' && dateSet.size >= 4);
 }
   try{ window.initRptForm = initRptForm; }catch(e){}
+  try{ window.rptAutoRefresh = rptAutoRefresh; }catch(e){}
   try{ window.renderRptInputs = renderRptInputs; }catch(e){}
   try{ window.addRptInRow = addRptInRow; }catch(e){}
   try{ window.addRptMoistRow = addRptMoistRow; }catch(e){}
