@@ -22715,23 +22715,22 @@ function generateReport() {
     totalInStr = `${Math.round(totalIn)}톤 (${detail})`;
   }
 
+  // 입고·사용량 공통 줄 양식: "- 12/28(월) : 236톤(광주)" / 여러 저장조는 "236톤 (광주:200톤, 순천:36톤)"
+  const fmtRptLine = (d, tot, bySilo) => {
+    const head = `- ${d ? fmtDateKo(d) + ' : ' : ''}${Math.round(tot)}톤`;
+    const parts = SILO_RPT_ORD.filter(k => bySilo && bySilo[k] > 0);
+    if (parts.length === 0) return head;
+    if (parts.length === 1) return `${head}(${SILO_NM[parts[0]]})`;
+    return `${head} (${parts.map(k => `${SILO_NM[k]}:${Math.round(bySilo[k])}톤`).join(', ')})`;
+  };
+
   // 일별 상세 — 지자체 기준, 광주→전남→순천→나주 순서 (ST 없음)
   let inDetail = '';
   if (inRows.length > 0) {
     const dates = Object.keys(byDate).sort();
-    inDetail = dates.map(d => {
-      // 순서 정렬 후 ST 없는 이름으로
-      const ordered = SILO_RPT_ORD
-        .filter(k => byDate[d][k] > 0)
-        .map(k => [k, byDate[d][k]]);
-      const dayTot = ordered.reduce((s,[,t]) => s+t, 0);
-      if (ordered.length === 1) {
-        const nm = SILO_NM[ordered[0][0]] || ordered[0][0];
-        return `${fmtDateKo(d)} : ${Math.round(dayTot)}톤(${nm})`;
-      }
-      const detail = ordered.map(([k,t]) => `${SILO_NM[k]||k}:${Math.round(t)}톤`).join(', ');
-      return `${fmtDateKo(d)} : ${Math.round(dayTot)}톤 (${detail})`;
-    }).join('\n');
+    inDetail = dates.map(d =>
+      fmtRptLine(d, Object.values(byDate[d]).reduce((s,t) => s+t, 0), byDate[d])
+    ).join('\n');
   }
 
   // 사용량 - 기간 내 날짜별 데이터 우선, 없으면 수동 입력값 사용
@@ -22745,22 +22744,11 @@ function generateReport() {
   let useStr = '';
   if (useDailyEntries.length > 0) {
     // 날짜별 사용량 (저장조별 내역 포함)
-    const useLines = useDailyEntries.map(([d, v]) => {
-      const tot = v.total || v || 0;
-      if (v.bySilo) {
-        const detail = Object.entries(v.bySilo)
-          .filter(([,t]) => t > 0)
-          .map(([k,t]) => `${(SILO_INFO[k]?.name||k).replace(' ST','')}: ${Math.round(t)}톤`).join(', ');
-        return `- ${fmtDateKo(d)} ${Math.round(tot)}톤 (${detail})`;
-      }
-      return `- ${fmtDateKo(d)} ${Math.round(tot)}톤`;
-    });
-    useStr = useLines.join('\n');
+    useStr = useDailyEntries.map(([d, v]) => fmtRptLine(d, v.total || 0, v.bySilo)).join('\n');
   } else if (!useSilo && useTon === 0) {
     useStr = '- 설비 정지중';
   } else if (useTon > 0) {
-    const nm = useSilo === 'ALL' ? '' : useSilo ? ` (${(SILO_INFO[useSilo]?.name||'').replace(' ST','')})` : '';
-    useStr = `- ${Math.round(useTon)}톤${nm}`;
+    useStr = fmtRptLine(from === to ? from : '', useTon, { [useSilo]: useTon });
   } else {
     useStr = '- 설비 정지중';
   }
@@ -22769,14 +22757,13 @@ function generateReport() {
   const showJijache = document.getElementById('rpt-chk-jijache')?.checked;
   const showSilo    = document.getElementById('rpt-chk-silo')?.checked;
 
-  // 저장조별 재고 — 광주ST 단독 표기, 전남ST는 전남/순천/나주 합산 + 괄호 세부내역
+  // 저장조별 재고 — 광주ST 단독 표기, 전남ST는 전남/순천/나주 합산
   const total = s1+s2+s4+s3;
   const siloLines = [];
   if (s1!==0) siloLines.push(`  광주 : ${String(Math.round(s1)).padStart(6)}톤`);
   const jnGroup = s2+s4+s3;
   if (jnGroup!==0) {
     siloLines.push(`  전남 : ${String(Math.round(jnGroup)).padStart(6)}톤`);
-    siloLines.push(` (전남 ${Math.round(s2)}/순천 ${Math.round(s3)}/나주 ${Math.round(s4)})`);
   }
   siloLines.push(`  전체 : ${String(Math.round(total)).padStart(6)}톤`);
 
